@@ -192,7 +192,7 @@ const QUESTIONS = [
     options: ["Just me", "2", "3 or 4", "5 or more"] },
 
   { id: "instagram", type: "text", required: true,
-    prompt: "What is your Instagram (or other social (or name))?", placeholder: "" },
+    prompt: "What is your Instagram (or other social)?", placeholder: "" },
 
   { id: "notes", type: "text", required: false, multiline: true,
     prompt: "Anything I should know?",
@@ -202,7 +202,8 @@ const QUESTIONS = [
   { id: "days", type: "dates",
     prompt: "Which nights work?",
     hint: "Tap every day you could make the night of.",
-    start: "2026-12-26", end: "2026-12-31" },
+    start: "2026-12-26", end: "2026-12-31",
+    off: ["2026-12-26"] },   // extra dates to grey out (Saturday the 26th)
 
   { id: "pledge", type: "agree",
     prompt: "House rules",
@@ -431,7 +432,8 @@ function buildDates(q, panel, nextBtn) {
   const start = parseISO(q.start), end = parseISO(q.end);
   const first = new Date(start); first.setDate(first.getDate() - first.getDay());          // back to Sunday
   const last = new Date(end);    last.setDate(last.getDate() + (6 - last.getDay()));       // on to Saturday
-  const selected = new Set(state.answers[q.id] || []);
+  const off = new Set(q.off || []);
+  const selected = new Set((state.answers[q.id] || []).filter(d => !off.has(d)));
 
   const grid = h("div", { class: "cal-grid", role: "group", "aria-label": q.prompt });
   ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].forEach(n => grid.append(h("div", { class: "cal-head", text: n })));
@@ -442,7 +444,7 @@ function buildDates(q, panel, nextBtn) {
     const date = new Date(d), iso = toISO(date);
     const label = h("span", { text: String(date.getDate()) });
     const tag = (date.getDate() === 1 || date.getTime() === first.getTime()) ? h("small", { text: month(date) }) : null;
-    if (date < start || date > end) {
+    if (date < start || date > end || off.has(iso)) {
       grid.append(h("div", { class: "day-off", "aria-hidden": "true" }, label, tag));
       continue;
     }
