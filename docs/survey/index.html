@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wolfie Site: Survey</title>
+<style>
+  /* Matches the home page: Arial, square edges, white blocks, purple accent */
+  :root {
+    --paper: #f4f6f8;
+    --card: #ffffff;
+    --ink: #1e293b;
+    --black: #000000;
+    --muted: #5b6573;
+    --purple: #8e668f;
+    --hover: #e2e8f0;
+    --alert: #b00020;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    max-width: 1100px;
+    margin: 40px auto;
+    padding: 0 20px;
+    background-color: var(--paper);
+    color: var(--ink);
+    font-size: 1.1rem;
+    line-height: 1.6;
+  }
+  main { width: 100%; }
+
+  /* completion bar */
+  .progress { height: 10px; background: #d5dae0; overflow: hidden; }
+  .progress > div { height: 100%; background: var(--purple); transition: width .35s ease; }
+  .step { margin: 10px 0 25px; color: var(--muted); font-size: 1rem; }
+
+  .panel { animation: enter .25s ease both; }
+  .panel.back { animation-name: enter-back; }
+  @keyframes enter { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+  @keyframes enter-back { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .panel, .panel.back { animation: none; }
+    .progress > div { transition: none; }
+  }
+
+  h1 {
+    font-weight: bold;
+    font-size: 2.2rem;
+    line-height: 1.2;
+    color: var(--black);
+    border-bottom: 4px solid var(--black);
+    padding-bottom: 10px;
+    margin: 0 0 20px;
+    outline: none;
+  }
+  .hint { margin: 0 0 20px; color: var(--muted); }
+
+  .choices, .other, .field, .cal { max-width: 700px; }
+  .choices { display: grid; gap: 12px; margin-top: 20px; }
+  .choice {
+    font: inherit;
+    font-weight: 600;
+    font-size: 1.15rem;
+    text-align: left;
+    color: var(--ink);
+    background: var(--card);
+    border: 0;
+    border-left: 5px solid var(--purple);
+    border-radius: 0;
+    padding: 12px 20px;
+    cursor: pointer;
+    transition: background-color .2s ease;
+  }
+  .choice:hover { background: var(--hover); }
+  .choice[aria-pressed="true"] { background: var(--purple); color: #ffffff; }
+
+  .other { margin-top: 20px; }
+  .other label { display: block; font-size: 1rem; color: var(--muted); margin-bottom: 6px; }
+
+  input[type="text"], textarea {
+    width: 100%;
+    font: inherit;
+    color: var(--ink);
+    background: var(--card);
+    border: 2px solid var(--black);
+    border-radius: 0;
+    padding: 12px 16px;
+  }
+  textarea { min-height: 8rem; resize: vertical; }
+  .field { margin-top: 20px; }
+
+  :focus-visible { outline: 3px solid var(--purple); outline-offset: 2px; }
+
+  .footer { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 30px; max-width: 700px; }
+  .footer .spacer { flex: 1; }
+  button.primary, button.quiet {
+    font: inherit;
+    font-weight: 600;
+    font-size: 1.15rem;
+    border-radius: 0;
+    padding: 12px 24px;
+    cursor: pointer;
+    border: 0;
+    border-left: 5px solid var(--purple);
+  }
+  button.primary { background: var(--purple); color: #ffffff; }
+  button.primary:hover:not(:disabled) { background: #6f4d70; }
+  button.primary:disabled { opacity: .45; cursor: not-allowed; }
+  button.quiet { background: var(--card); color: var(--ink); }
+  button.quiet:hover { background: var(--hover); }
+
+  /* calendar */
+  .cal { margin-top: 20px; }
+  .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+  .cal-head { text-align: center; font-weight: bold; font-size: .95rem; color: var(--black); }
+  .day, .day-off {
+    aspect-ratio: 1 / 1;
+    border-radius: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.15rem;
+    line-height: 1.1;
+  }
+  .day-off { color: var(--muted); opacity: .5; border: 2px dashed #b8c0c8; }
+  .day {
+    font-family: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    color: var(--ink);
+    background: var(--card);
+    border: 2px solid var(--black);
+    transition: background-color .2s ease;
+  }
+  .day:hover { background: var(--hover); }
+  .day[aria-pressed="true"] { background: var(--purple); border-color: var(--purple); color: #ffffff; }
+  .day small, .day-off small { font-size: .7rem; font-weight: 600; }
+  .cal-summary { margin-top: 16px; min-height: 1.6em; color: var(--muted); }
+
+  .notice { max-width: 700px; margin: 20px 0 0; padding: 12px 20px; background: var(--card); border-left: 5px solid var(--black); font-weight: 600; }
+  .pledge { max-width: 700px; margin-top: 20px; background: var(--card); padding: 25px 30px; }
+  .pledge p { margin: 0 0 12px; }
+  .pledge ul { margin: 0 0 12px; padding-left: 22px; }
+  .pledge li { margin: 4px 0; }
+  .pledge + .choices { margin-top: 12px; }
+  .error { color: var(--alert); margin-top: 16px; font-weight: 600; }
+  .done { background: var(--card); padding: 25px 30px; }
+  .done .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 25px; }
+  .recap { margin: 0; padding-left: 20px; color: var(--ink); }
+  noscript { display: block; padding: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <div id="app" aria-live="polite"></div>
+  <noscript>This survey needs JavaScript turned on.</noscript>
+</main>
+
+<script>
+/* ============================================================
+   SETTINGS
+   ENDPOINT: the web address that receives finished surveys.
+   See the setup notes (Google Apps Script) for how to get one.
+   ============================================================ */
+const ENDPOINT = "https://script.google.com/macros/s/AKfycbxy7MUNmW_dH4yiPcBgBvxC30SAqFm2jP4VkjDRUvPO9fji4r5ANSP_DGkRYBS0fLx4gQ/exec";                          // e.g. "https://script.google.com/macros/s/XXXX/exec"
+const STORAGE_KEY = "wolfie-party-survey-v1"; // change this if you rewrite the questions
+
+/* ============================================================
+   QUESTIONS — edit freely.
+   type "choice": clickable options. other:true adds a write-in.
+                  blocks:[...] lists answers that stop the person from continuing.
+   type "text":   write-in answer. required:false lets people skip.
+   type "dates":  pick several days on a calendar. Only start..end can be picked.
+   type "agree":  a pledge the person must accept before sending.
+   ============================================================ */
+const QUESTIONS = [
+  { id: "cambridge", type: "choice",
+    prompt: "Will you be in Cambridge, Massachusetts at some point between Christmas and New Year\u2019s?",
+    options: ["Yes", "No"],
+    blocks: ["No"],
+    blockMessage: "The party is in Cambridge, so the survey stops here. If you picked No by mistake, pick Yes above." },
+
+  { id: "party", type: "choice",
+    prompt: "Want to come to my party?",
+    options: ["Yes", "Maybe", "No"],
+    blocks: ["No"],
+    blockMessage: "Thanks for letting me know. The survey stops here. If you picked No by mistake, pick another answer above." },
+
+  { id: "guests", type: "choice",
+    prompt: "How many people would you be, including you?",
+    options: ["Just me", "2", "3 or 4", "5 or more"] },
+
+  { id: "instagram", type: "text", required: true,
+    prompt: "What is your Instagram (or other social)?", placeholder: "" },
+
+  { id: "notes", type: "text", required: false, multiline: true,
+    prompt: "Anything I should know?",
+    hint: "Dietary needs, access needs, ideas. Skip it if there\u2019s nothing.",
+    placeholder: "Write here" },
+
+  { id: "days", type: "dates",
+    prompt: "Which nights work?",
+    hint: "Tap every day you could make the night of.",
+    start: "2026-12-26", end: "2026-12-31" },
+
+  { id: "pledge", type: "agree",
+    prompt: "House rules",
+    intro: "I swear that I am 17 years or older, know Wolfie personally, and that I will not:",
+    rules: [
+      "overstay my welcome",
+      "violate the safety/agency of others",
+      "steal from his house",
+      "vandalize his house or surrounding properties",
+      "smoke inside his house (there is a porch)",
+      "be too loud",
+      "endanger myself",
+      "endanger his property",
+      "go upstairs without his permission"
+    ],
+    closing: "And that in the event that I break these rules or any laws, I am accountable for my own actions.",
+    agreeLabel: "I swear to all of this" }
+];
+
+/* ============================================================
+   STATE (saved in this browser so people can leave and come back)
+   ============================================================ */
+const app = document.getElementById("app");
+let state = loadState() || freshState();
+let direction = 1;
+let busy = false;
+
+function uid() {
+  return (window.crypto && crypto.randomUUID) ? crypto.randomUUID()
+    : Date.now().toString(36) + Math.random().toString(36).slice(2);
+}
+function freshState() { return { id: uid(), answers: {}, index: 0, submitted: false }; }
+function loadState() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (s && s.answers && typeof s.index === "number") return s;
+  } catch (e) {}
+  return null;
+}
+function saveState() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
+
+function setAnswer(id, value) {
+  const empty = value === "" || value == null || (Array.isArray(value) && !value.length);
+  if (empty) delete state.answers[id]; else state.answers[id] = value;
+  saveState();
+}
+function hasAnswer(q) {
+  const v = state.answers[q.id];
+  return Array.isArray(v) ? v.length > 0 : !!v;
+}
+
+/* ============================================================
+   SMALL DOM HELPER
+   ============================================================ */
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === false || v == null) continue;
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "class") el.className = v;
+    else if (k === "text") el.textContent = v;
+    else if (v === true) el.setAttribute(k, "");
+    else el.setAttribute(k, v);
+  }
+  kids.flat().forEach(c => { if (c != null) el.append(c); });
+  return el;
+}
+
+/* ============================================================
+   NAVIGATION
+   ============================================================ */
+function go(i) {
+  direction = i >= state.index ? 1 : -1;
+  state.index = Math.max(0, Math.min(QUESTIONS.length - 1, i));
+  saveState();
+  render();
+}
+function isBlocked(q) {
+  const v = state.answers[q.id];
+  return !!(q.blocks && v && q.blocks.includes(v));
+}
+function firstBlockedIndex() { return QUESTIONS.findIndex(q => isBlocked(q)); }
+function next() {
+  if (isBlocked(QUESTIONS[state.index])) return;
+  if (state.index === QUESTIONS.length - 1) submit();
+  else go(state.index + 1);
+}
+
+/* ============================================================
+   RENDER
+   ============================================================ */
+function render() {
+  app.replaceChildren();
+  if (state.submitted) return renderDone();
+
+  const fb = firstBlockedIndex();
+  if (fb >= 0 && fb < state.index) { state.index = fb; saveState(); }
+  const q = QUESTIONS[state.index];
+  const total = QUESTIONS.length;
+  const isLast = state.index === total - 1;
+
+  const progress = h("div", { class: "progress", role: "progressbar", "aria-valuemin": 0,
+    "aria-valuemax": total, "aria-valuenow": state.index + 1 },
+    h("div", { style: `width:${((state.index + 1) / total) * 100}%` }));
+  const step = h("p", { class: "step", text: `Question ${state.index + 1} of ${total}` });
+
+  const title = h("h1", { tabindex: "-1", text: q.prompt });
+  const panel = h("section", { class: "panel" + (direction < 0 ? " back" : ""), "aria-labelledby": "q-title" }, title);
+  title.id = "q-title";
+  if (q.hint) panel.append(h("p", { class: "hint", text: q.hint }));
+
+  const footer = h("div", { class: "footer" });
+  const backBtn = h("button", { type: "button", class: "quiet", text: "Back", onclick: () => go(state.index - 1) });
+  if (state.index === 0) backBtn.style.visibility = "hidden";
+  const nextBtn = h("button", { type: "button", class: "primary", onclick: next });
+  footer.append(backBtn, h("span", { class: "spacer" }), nextBtn);
+
+  const errorBox = h("p", { class: "error", role: "alert" });
+  errorBox.hidden = true;
+
+  let refresh = () => {};
+  if (q.type === "choice") refresh = buildChoice(q, panel, nextBtn);
+  if (q.type === "text") refresh = buildText(q, panel, nextBtn);
+  if (q.type === "dates") refresh = buildDates(q, panel, nextBtn);
+  if (q.type === "agree") refresh = buildAgree(q, panel, nextBtn);
+
+  panel.append(errorBox, footer);
+  app.append(progress, step, panel);
+  refresh();
+  window.showError = (msg) => { errorBox.textContent = msg || ""; errorBox.hidden = !msg; };
+  title.focus({ preventScroll: true });
+}
+
+/* --- clickable options (+ optional write-in) --- */
+function buildChoice(q, panel, nextBtn) {
+  const current = () => state.answers[q.id];
+  const list = h("div", { class: "choices", role: "group", "aria-label": q.prompt });
+  const buttons = q.options.map(opt => h("button", { type: "button", class: "choice", text: opt, onclick: () => {
+    if (busy) return;
+    setAnswer(q.id, opt);
+    if (otherInput) otherInput.value = "";
+    refresh();
+    if (isBlocked(q)) return;          // a blocking answer stays on this question
+    busy = true;
+    setTimeout(() => { busy = false; next(); }, 240);
+  }}));
+  list.append(...buttons);
+  panel.append(list);
+
+  let otherInput = null;
+  if (q.other) {
+    otherInput = h("input", { type: "text", id: "other-" + q.id, placeholder: "Write your own answer",
+      autocomplete: "off", maxlength: "300" });
+    const cur = current();
+    if (cur && !q.options.includes(cur)) otherInput.value = cur;
+    otherInput.addEventListener("input", () => { setAnswer(q.id, otherInput.value.trim()); refresh(); });
+    otherInput.addEventListener("keydown", e => { if (e.key === "Enter" && hasAnswer(q)) { e.preventDefault(); next(); } });
+    panel.append(h("div", { class: "other" }, h("label", { for: "other-" + q.id, text: "Or write your own" }), otherInput));
+  }
+
+  const notice = h("p", { class: "notice", role: "status", text: q.blockMessage || "" });
+  panel.append(notice);
+
+  function refresh() {
+    buttons.forEach((b, i) => b.setAttribute("aria-pressed", String(current() === q.options[i])));
+    const blocked = isBlocked(q);
+    notice.hidden = !blocked;
+    nextBtn.hidden = !hasAnswer(q) || blocked;
+    nextBtn.textContent = "Next";
+  }
+  return refresh;
+}
+
+/* --- pledge --- */
+function buildAgree(q, panel, nextBtn) {
+  const box = h("div", { class: "pledge" },
+    h("p", { text: q.intro }),
+    h("ul", {}, q.rules.map(r => h("li", { text: r }))),
+    h("p", { text: q.closing }));
+  const btn = h("button", { type: "button", class: "choice", text: q.agreeLabel, onclick: () => {
+    if (busy) return;
+    setAnswer(q.id, hasAnswer(q) ? "" : "Agreed");
+    refresh();
+  }});
+  panel.append(box, h("div", { class: "choices" }, btn));
+
+  function refresh() {
+    const agreed = hasAnswer(q);
+    btn.setAttribute("aria-pressed", String(agreed));
+    nextBtn.hidden = false;
+    nextBtn.disabled = !agreed || busy;
+    nextBtn.textContent = busy ? "Sending\u2026" : "Send my answers";
+  }
+  return refresh;
+}
+
+/* --- write-in --- */
+function buildText(q, panel, nextBtn) {
+  const input = q.multiline
+    ? h("textarea", { id: "t-" + q.id, placeholder: q.placeholder || "", maxlength: "1000", "aria-labelledby": "q-title" })
+    : h("input", { type: "text", id: "t-" + q.id, placeholder: q.placeholder || "", maxlength: "300",
+        autocomplete: q.id === "name" ? "given-name" : "off", "aria-labelledby": "q-title" });
+  input.value = state.answers[q.id] || "";
+  panel.append(h("div", { class: "field" }, input));
+
+  input.addEventListener("input", () => { setAnswer(q.id, input.value.trim()); refresh(); });
+  if (!q.multiline) input.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (hasAnswer(q) || q.required === false)) { e.preventDefault(); next(); }
+  });
+  setTimeout(() => input.focus({ preventScroll: true }), 50);
+
+  function refresh() {
+    nextBtn.hidden = false;
+    nextBtn.disabled = q.required !== false && !hasAnswer(q);
+    nextBtn.textContent = hasAnswer(q) ? "Next" : (q.required === false ? "Skip" : "Next");
+  }
+  return refresh;
+}
+
+/* --- calendar --- */
+function parseISO(s) { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); }
+function toISO(d) {
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function buildDates(q, panel, nextBtn) {
+  const start = parseISO(q.start), end = parseISO(q.end);
+  const first = new Date(start); first.setDate(first.getDate() - first.getDay());          // back to Sunday
+  const last = new Date(end);    last.setDate(last.getDate() + (6 - last.getDay()));       // on to Saturday
+  const selected = new Set(state.answers[q.id] || []);
+
+  const grid = h("div", { class: "cal-grid", role: "group", "aria-label": q.prompt });
+  ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].forEach(n => grid.append(h("div", { class: "cal-head", text: n })));
+
+  const month = d => d.toLocaleDateString(undefined, { month: "short" });
+  const buttons = [];
+  for (let d = new Date(first); d <= last; d.setDate(d.getDate() + 1)) {
+    const date = new Date(d), iso = toISO(date);
+    const label = h("span", { text: String(date.getDate()) });
+    const tag = (date.getDate() === 1 || date.getTime() === first.getTime()) ? h("small", { text: month(date) }) : null;
+    if (date < start || date > end) {
+      grid.append(h("div", { class: "day-off", "aria-hidden": "true" }, label, tag));
+      continue;
+    }
+    const b = h("button", { type: "button", class: "day", "data-iso": iso, "aria-pressed": "false",
+      "aria-label": date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) }, label, tag);
+    b.addEventListener("click", () => {
+      selected.has(iso) ? selected.delete(iso) : selected.add(iso);
+      setAnswer(q.id, [...selected].sort());
+      refresh();
+    });
+    buttons.push(b);
+    grid.append(b);
+  }
+  const summary = h("p", { class: "cal-summary" });
+  panel.append(h("div", { class: "cal" }, grid, summary));
+
+  function refresh() {
+    buttons.forEach(b => b.setAttribute("aria-pressed", String(selected.has(b.dataset.iso))));
+    const days = [...selected].sort().map(parseISO)
+      .map(d => d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }));
+    summary.textContent = days.length
+      ? `${days.length} ${days.length === 1 ? "day" : "days"} selected: ${days.join(", ")}`
+      : "No days selected yet.";
+    nextBtn.hidden = false;
+    nextBtn.disabled = false;
+    nextBtn.textContent = "Next";
+  }
+  return refresh;
+}
+
+/* ============================================================
+   SUBMIT
+   ============================================================ */
+function payload() {
+  return { respondentId: state.id, submittedAt: new Date().toISOString(), answers: state.answers };
+}
+async function submit() {
+  if (busy) return;
+  const fb = firstBlockedIndex();
+  if (fb >= 0) { go(fb); return; }
+  const err = msg => window.showError && window.showError(msg);
+  err("");
+  if (!ENDPOINT) {
+    err("This survey isn\u2019t connected to a place to collect answers yet. Your answers are saved on this device.");
+    return;
+  }
+  busy = true; render();
+  try {
+    // text/plain keeps this a "simple" request, so no CORS preflight is needed.
+    await fetch(ENDPOINT, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload())
+    });
+    state.submitted = true;
+    saveState();
+    busy = false;
+    render();
+  } catch (e) {
+    busy = false; render();
+    window.showError("Your answers didn\u2019t send. Check your connection and try again. They\u2019re still saved here.");
+  }
+}
+
+/* ============================================================
+   THANK-YOU SCREEN
+   ============================================================ */
+function renderDone() {
+  const days = (state.answers.days || []).map(parseISO)
+    .map(d => d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }));
+  const title = h("h1", { tabindex: "-1", text: "Thanks." });
+  const wrap = h("section", { class: "panel done" }, title,
+    h("p", { class: "hint", text: "Your answers are in." }));
+  if (days.length) {
+    wrap.append(h("p", { class: "hint", text: "Days you picked:" }),
+      h("ul", { class: "recap" }, days.map(d => h("li", { text: d }))));
+  }
+  wrap.append(h("div", { class: "actions" },
+    h("button", { type: "button", class: "primary", text: "Change my answers", onclick: () => {
+      state.submitted = false; direction = -1; state.index = 0; saveState(); render();
+    }}),
+    h("button", { type: "button", class: "quiet", text: "Download a copy", onclick: downloadCopy })));
+  app.append(wrap);
+  title.focus({ preventScroll: true });
+}
+function downloadCopy() {
+  const blob = new Blob([JSON.stringify(payload(), null, 2)], { type: "application/json" });
+  const a = h("a", { href: URL.createObjectURL(blob), download: "my-survey-answers.json" });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+render();
+</script>
+</body>
+</html>
