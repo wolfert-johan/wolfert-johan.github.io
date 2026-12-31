@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Population inside a polygon</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Turf.js/6.5.0/turf.min.js"></script>
+<style>
+html,body{height:100%;margin:0;font:15px/1.4 system-ui,sans-serif}
+body{display:flex;flex-direction:column;background:#fff;color:#14213d}
+#map{flex:1;cursor:crosshair}
+#panel{padding:10px 14px;border-top:3px solid #14213d;max-height:40%;overflow:auto}
+button{font:inherit;padding:7px 14px;margin:0 6px 6px 0;border:1px solid #14213d;background:#fff;color:#14213d;border-radius:4px}
+#go{background:#14213d;color:#fff}
+button:disabled{opacity:.4}
+#total{font:600 30px/1.2 Georgia,serif}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+  <button id="go">Count population</button><button id="undo">Undo point</button><button id="clear">Clear</button>
+  <div id="total"></div>
+  <div id="status">Tap the map to place at least 3 corners.</div>
+  <div id="detail"></div>
+</div>
+<script>
+const SERVICE='https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Census2020/MapServer';
+// Largest to smallest. "tol" is boundary simplification in degrees.
+const LEVELS=[
+ {name:'States',label:'states',tol:0.002},
+ {name:'Counties',label:'counties',tol:0.0005},
+ {name:'Census Tracts',label:'tracts',tol:0.0001},
+ {name:'Census Block Groups',label:'block groups',tol:0.00003}
+];
+const $=id=>document.getElementById(id);
+const map=L.map('map').setView([39,-97],4);
+L.tileLayer('https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}',
+  {maxZoom:16,attribution:'USGS, U.S. Census Bureau'}).addTo(map);
+const shapes=L.layerGroup().addTo(map), results=L.layerGroup().addTo(map);
+let pts=[], run=null, layerIds=null;
+
+function draw(){
+  shapes.clearLayers();
+  if(pts.length) L.polygon(pts,{color:'#d00000',weight:2,fillOpacity:.05,interactive:false}).addTo(shapes);
+  pts.forEach(p=>L.circleMarker(p,{radius:4,color:'#d00000',interactive:false}).addTo(shapes));
+}
+function reset(){
+  if(run) run.abort();
+  run=null; results.clearLayers();
+  $('total').textContent=$('detail').textContent='';
+  $('go').disabled=false;
+  $('status').textContent='Tap the map to place at least 3 corners.';
+}
+map.on('click',e=>{reset();pts.push(e.latlng.wrap());draw();});
+$('undo').onclick=()=>{reset();pts.pop();draw();};
+$('clear').onclick=()=>{reset();pts=[];draw();};
+
+async function getJSON(url,opts){
+  for(let attempt=0;;attempt++){
+    try{
+      const r=await fetch(url,opts);
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      const j=await r.json();
+      if(j.error) throw new Error(j.error.message);
+      return j;
+    }catch(e){
+      if(e.name==='AbortError'||attempt>=2) throw e;
+      await new Promise(res=>setTimeout(res,800*(attempt+1)));
+    }
+  }
+}
+async function findLayers(){
+  const info=await getJSON(SERVICE+'?f=json');
+  return LEVELS.map(l=>{
+    const hit=info.layers.find(x=>x.name===l.name && !x.subLayerIds);
+    if(!hit) throw new Error('Census layer not found: '+l.name);
+    return hit.id;
+  });
+}
+// All features of one level that touch the polygon (paged).
+async function query(level,where,rings,signal){
+  const out=[];
+  for(let offset=0;;){
+    const body=new URLSearchParams({
+      f:'geojson',where,outFields:'GEOID,POP100',orderByFields:'GEOID',
+      geometry:JSON.stringify({rings,spatialReference:{wkid:4326}}),
+      geometryType:'esriGeometryPolygon',spatialRel:'esriSpatialRelIntersects',
+      inSR:4326,outSR:4326,maxAllowableOffset:LEVELS[level].tol,
+      resultOffset:offset,resultRecordCount:100
+    });
+    const j=await getJSON(`${SERVICE}/${layerIds[level]}/query`,{method:'POST',body,signal});
+    out.push(...j.features);
+    offset+=j.features.length;
+    const more=j.exceededTransferLimit||j.properties?.exceededTransferLimit;
+    if(!more||!j.features.length) return out;
+  }
+}
+
+$('go').onclick=async()=>{
+  if(pts.length<3){$('status').textContent='Place at least 3 corners first.';return;}
+  const ring=pts.map(p=>[p.lng,p.lat]); ring.push(ring[0]);
+  const area=turf.polygon([ring]);
+  if(turf.kinks(area).features.length){$('status').textContent='The edges cross each other. Undo and redraw.';return;}
+  // The Census server expects clockwise outer rings.
+  const rings=[turf.booleanClockwise(ring)?ring:[...ring].reverse()];
+  reset(); run=new AbortController(); const {signal}=run;
+  $('go').disabled=true;
+  let total=0; const stats=[];
+  try{
+    $('status').textContent='Connecting to the Census Bureau…';
+    layerIds=layerIds||await findLayers();
+    let parents=null;
+    for(let level=0;level<LEVELS.length;level++){
+      const leaf=level===LEVELS.length-1, partial=[];
+      let whole=0, weighted=0;
+      // Only look inside parents that were partly covered.
+      const wheres=[];
+      if(!parents) wheres.push('1=1');
+      else for(let i=0;i<parents.length;i+=25)
+        wheres.push(parents.slice(i,i+25).map(id=>`GEOID LIKE '${id}%'`).join(' OR '));
+      for(let i=0;i<wheres.length;i++){
+        $('status').textContent=`Checking ${LEVELS[level].label} (${i+1} of ${wheres.length})…`;
+        for(const f of await query(level,wheres[i],rings,signal)){
+          if(signal.aborted) return;
+          if(!f.geometry) continue;
+          const cut=turf.intersect(area,f);
+          const share=cut?Math.min(1,turf.area(cut)/turf.area(f)):0;
+          if(share<1e-7) continue;
+          const pop=Number(f.properties.POP100)||0;
+          const full=share>0.9999;
+          if(full){total+=pop;whole++;}
+          else if(leaf){total+=pop*share;weighted++;}
+          else {partial.push(f.properties.GEOID);continue;}
+          L.geoJSON(full?f:cut,{interactive:false,style:{weight:1,color:full?'#1b7f4b':'#e07a00',fillOpacity:.3}}).addTo(results);
+        }
+        $('total').textContent=Math.round(total).toLocaleString();
+      }
+      stats.push(`${whole} whole ${LEVELS[level].label}`+(leaf?`, ${weighted} partial`:''));
+      parents=partial;
+      if(!parents.length) break;
+    }
+    $('total').textContent=Math.round(total).toLocaleString()+' people';
+    $('status').textContent='2020 Census count, estimated where areas are split.';
+    $('detail').textContent='Used: '+stats.join('; ')+'.';
+  }catch(e){
+    if(e.name!=='AbortError'){
+      $('total').textContent='';
+      $('status').textContent=`Couldn't finish: ${e.message}. Check your connection and count again.`;
+    }
+  }
+  if(run&&run.signal===signal) $('go').disabled=false;
+};
+</script>
+</body>
+</html>
